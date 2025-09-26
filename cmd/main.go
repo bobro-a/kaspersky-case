@@ -1,49 +1,28 @@
 package main
 
 import (
-	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"test-case/internal/app"
-	"test-case/pkg/model"
+	"test-case/pkg/config"
 )
 
 func main() {
-	a, err := app.New()
+	cfg := config.NewConfigApp()
+	a, err := app.New(cfg)
+	wg := sync.WaitGroup{}
+	wg.Add(1)
 	if err != nil {
 		log.Fatalf("Failed to create application: %v", err)
 	}
 
-	handler := http.NewServeMux()
-	handler.HandleFunc("/enqueue", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			w.Write([]byte("Not POST request"))
-			return
-		}
-
-		if a.WorkerPool.IsClose {
-			w.Write([]byte("The application is finished, you can no longer send tasks!"))
-			return
-		}
-
-		var t model.Task
-		var body []byte
-		r.Body.Read(body)
-		json.Unmarshal(body, &t)
-		a.WorkerPool.SubmitTask(t)
-	})
-
-	handler.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
-	})
-
-	a.Server.Handler = handler
-
 	go func() {
+		defer wg.Done()
 		quit := make(chan os.Signal, 1)
 		signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 		<-quit
@@ -52,8 +31,9 @@ func main() {
 		log.Println("Application shutdown complete")
 	}()
 
-	if err := a.Start(); err != nil {
+	log.Println("Server start...")
+	if err := a.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("Failed to start application: %v", err)
 	}
-	log.Println("Server start")
+	wg.Wait()
 }
