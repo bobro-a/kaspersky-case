@@ -1,7 +1,6 @@
 package model
 
 import (
-	"log"
 	"math"
 	"math/rand"
 	"sync"
@@ -22,7 +21,6 @@ func NewWorkerPool(cfg *config.ConfigWorker, counter int64) (*WorkerPool, error)
 }
 
 func (w *WorkerPool) Start() {
-	log.Println("WorkerPool Start")
 	w.wg.Add(int(w.counter))
 	for i := int64(0); i < w.counter; i++ {
 		//worker
@@ -41,8 +39,6 @@ func (w *WorkerPool) Start() {
 					sleepTime := backoffTime + jitter
 					task.State = Queued
 
-					log.Printf("Task ID:%s Queued!", task.ID)
-
 					w.wg.Add(1)
 					go func() {
 						defer w.wg.Done()
@@ -53,10 +49,8 @@ func (w *WorkerPool) Start() {
 				}
 				if task.Retries >= task.MaxRetries {
 					task.State = Failed
-					log.Printf("Task ID:%s Failed!", task.ID)
 				} else {
 					task.State = Done
-					log.Printf("Task ID:%s Done!", task.ID)
 				}
 				w.wgTask.Done()
 			}
@@ -71,7 +65,6 @@ func (w *WorkerPool) Stop() {
 }
 
 func (w *WorkerPool) SubmitTask(t Task) {
-	log.Println("Add to worker pool task: ", t.ID)
 	t.State = Queued
 	w.tasks <- t
 	w.wgTask.Add(1)

@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"io"
-	"log"
 	"net/http"
 	"test-case/pkg/config"
 	"test-case/pkg/model"
@@ -51,7 +50,6 @@ func (a *App) Shutdown() {
 }
 
 func (a *App) handleEnqueue(w http.ResponseWriter, r *http.Request) {
-	log.Println("handleEnqueue")
 	if r.Method != http.MethodPost {
 		http.Error(w, "Not POST request", http.StatusMethodNotAllowed)
 		return
@@ -78,7 +76,6 @@ func (a *App) handleEnqueue(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleHealthz(w http.ResponseWriter, r *http.Request) {
-	log.Println("handleHealthz")
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte("OK"))
 }
