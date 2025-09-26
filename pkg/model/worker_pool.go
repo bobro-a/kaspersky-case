@@ -1,43 +1,37 @@
 package model
 
 import (
-	"fmt"
+	"log"
 	"math"
 	"math/rand"
-	"os"
-	"strconv"
 	"sync"
+	"test-case/pkg/config"
 	"time"
 )
 
 type WorkerPool struct {
-	counter int
+	cfg     *config.ConfigWorker
+	counter int64
 	tasks   chan Task
-	IsClose bool
+	wg      sync.WaitGroup
+	wgTask  sync.WaitGroup
 }
 
-func NewWorkerPool(counter int) (*WorkerPool, error) {
-	queueSize, err := strconv.Atoi(os.Getenv("QUEUE_SIZE"))
-	if err != nil {
-		return nil, fmt.Errorf("fault create worker pool: %w", err)
-	}
-	return &WorkerPool{counter: counter, tasks: make(chan Task, queueSize)}, nil
+func NewWorkerPool(cfg *config.ConfigWorker, counter int64) (*WorkerPool, error) {
+	return &WorkerPool{counter: counter, tasks: make(chan Task, cfg.QueueSize), cfg: cfg}, nil
 }
 
 func (w *WorkerPool) Start() {
-	minExecTime, _ := strconv.Atoi(os.Getenv("MIN_EXEC_TIME"))
-	maxExecTime, _ := strconv.Atoi(os.Getenv("MAX_EXEC_TIME"))
-
-	wg := sync.WaitGroup{}
-	wg.Add(w.counter)
-	for i := 0; i < w.counter; i++ {
+	log.Println("WorkerPool Start")
+	w.wg.Add(int(w.counter))
+	for i := int64(0); i < w.counter; i++ {
 		//worker
 		go func() {
-			defer wg.Done()
+			defer w.wg.Done()
 			for task := range w.tasks {
 				task.State = Running
-				randomTime := rand.Intn(maxExecTime - minExecTime + 1)
-				time.Sleep(time.Duration(int64(minExecTime+randomTime)) * time.Millisecond)
+				randomTime := rand.Intn(int(w.cfg.MaxExecTime - w.cfg.MinExecTime + 1))
+				time.Sleep(time.Duration(w.cfg.MinExecTime+int64(randomTime)) * time.Millisecond)
 
 				if rand.Float64() <= 0.2 && task.Retries < task.MaxRetries {
 					task.Retries++
@@ -47,7 +41,11 @@ func (w *WorkerPool) Start() {
 					sleepTime := backoffTime + jitter
 					task.State = Queued
 
+					log.Printf("Task ID:%s Queued!", task.ID)
+
+					w.wg.Add(1)
 					go func() {
+						defer w.wg.Done()
 						time.Sleep(sleepTime)
 						w.tasks <- task
 					}()
@@ -55,21 +53,26 @@ func (w *WorkerPool) Start() {
 				}
 				if task.Retries >= task.MaxRetries {
 					task.State = Failed
+					log.Printf("Task ID:%s Failed!", task.ID)
 				} else {
 					task.State = Done
+					log.Printf("Task ID:%s Done!", task.ID)
 				}
+				w.wgTask.Done()
 			}
 		}()
 	}
-	wg.Wait()
 }
 
 func (w *WorkerPool) Stop() {
+	w.wgTask.Wait()
 	close(w.tasks)
-	w.IsClose = true
+	w.wg.Wait()
 }
 
 func (w *WorkerPool) SubmitTask(t Task) {
+	log.Println("Add to worker pool task: ", t.ID)
 	t.State = Queued
 	w.tasks <- t
+	w.wgTask.Add(1)
 }
